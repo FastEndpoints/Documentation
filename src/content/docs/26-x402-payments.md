@@ -160,6 +160,7 @@ In the default **Settle.AfterSuccess** mode:
 
 - If the handler returns a status code **>= 400**, the buffered response is passed through and settlement is skipped.
 - If settlement fails after a successful handler run, the buffered response is discarded and the client receives **402 Payment Required** response instead.
+- A client disconnecting does not cancel the handler or skip settlement. A successful run is settled even if the client is no longer there to receive the response. For everything that runs after **UseX402()**, `HttpContext.RequestAborted` (and the handler's cancellation token) ignores client disconnects. It still fires for request timeouts configured with **UseRequestTimeouts()**, and once the app has finished shutting down.
 
 If you want settlement to happen before the endpoint handler runs, change the mode like so:
 
