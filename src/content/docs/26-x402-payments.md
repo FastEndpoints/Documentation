@@ -64,7 +64,7 @@ The following options can be configured on **UseX402()**:
 | `Defaults.Network`           | yes      | none         | Default CAIP-2 network id.                                   |
 | `Defaults.PayTo`             | yes      | none         | Default recipient address.                                   |
 | `Defaults.Asset`             | yes      | none         | Default asset/token identifier.                              |
-| `Defaults.MaxTimeoutSeconds` | no       | 300          | Advertised in the payment requirements.                      |
+| `Defaults.MaxTimeoutSeconds` | no       | 300          | Advertised, and caps the handler's run time (see below).     |
 | `Defaults.MimeType`          | no       | null         | Included in **resource.mimeType** of unpaid response.        |
 | `Defaults.Extra`             | no       | null         | Extra metadata merged into **accepts[0].extra**.             |
 | `Defaults.Extensions`        | no       | null         | Included in the unpaid response as **extensions**.           |
@@ -161,6 +161,8 @@ In the default **Settle.AfterSuccess** mode:
 - If the handler returns a status code **>= 400**, the buffered response is passed through and settlement is skipped.
 - If settlement fails after a successful handler run, the buffered response is discarded and the client receives **402 Payment Required** response instead.
 - A client disconnecting does not cancel the handler or skip settlement. A successful run is settled even if the client is no longer there to receive the response. For everything that runs after **UseX402()**, `HttpContext.RequestAborted` (and the handler's cancellation token) ignores client disconnects. It still fires for request timeouts configured with **UseRequestTimeouts()**, and once the app has finished shutting down.
+- A request timeout configured with **UseRequestTimeouts()** that fires while the handler runs skips settlement, even if the handler catches the cancellation and returns a success status. Once the handler has finished, settlement and the response are no longer subject to the timeout (settlement is bounded by the facilitator **Timeout** instead). Nothing is settled if the server aborts the request with `HttpContext.Abort()`, which **Send.StreamAsync()** and friends do when cancelled.
+- If no request timeout applies to the endpoint, **MaxTimeoutSeconds** takes its place, since a client disconnect no longer stops the handler. A handler that runs longer is cancelled, nothing is settled, and the client receives a **504 Gateway Timeout** response. Configure a request timeout (or raise **MaxTimeoutSeconds**) for endpoints whose handlers legitimately take longer.
 
 If you want settlement to happen before the endpoint handler runs, change the mode like so:
 
@@ -172,7 +174,7 @@ app.UseX402(o => o.SettlementMode = Settle.BeforeHandler);
 RequirePayment(...,..., o => o.SettlementMode = Settle.BeforeHandler);
 ```
 
-In **Settle.BeforeHandler** mode, the handler executes only after verification and settlement have both succeeded. This mode should be used for scenarios where the response cannot be buffered safely or usefully, such as streaming endpoints, SSE, or file downloads.
+In **Settle.BeforeHandler** mode, the handler executes only after verification and settlement have both succeeded. This mode should be used for scenarios where the response cannot be buffered safely or usefully, such as streaming endpoints, SSE, or file downloads. It's also the better fit for long-running handlers: since the payment is already settled, `HttpContext.RequestAborted` (and the handler's cancellation token) fires as usual when the client disconnects, so the work stops instead of running to completion.
 
 ---
 
