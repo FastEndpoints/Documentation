@@ -802,8 +802,8 @@ public class Point
 
         var parts = input.Split(',');
 
-        if (!double.TryParse(parts[0], out var x) ||
-            !double.TryParse(parts[1], out var y))
+        if (!double.TryParse(parts[0], CultureInfo.InvariantCulture, out var x) ||
+            !double.TryParse(parts[1], CultureInfo.InvariantCulture, out var y))
         {
             return false;
         }
@@ -824,6 +824,12 @@ If the **Point** is a struct type, you'd have to slightly change the method sign
 ```cs
 public static bool TryParse(string? input, out Point output)
 ```
+
+### Culture
+
+Built-in types such as numbers and dates are parsed with the invariant culture, regardless of the server's culture or the culture selected for the request (for example by **UseRequestLocalization()**). This is the same as JSON bodies. Clients should therefore send numbers and dates in invariant format, such as **1.5** and **2024-03-04**. Locale-formatted values aren't always rejected: **1,5** binds as **15** because the comma is read as a thousands separator, and **04.03.2024** binds as April 3rd.
+
+If a type has a public static **TryParse(string, IFormatProvider, out T)** method (like an implicit **IParsable\<TSelf\>** implementation), it's used and receives **CultureInfo.InvariantCulture**. Otherwise **TryParse(string, out T)** is called, and that method decides how to handle culture. If you need locale-specific parsing for a type, register a [custom value parser](#custom-value-parsers) for it.
 
 ### Custom Value Parsers
 

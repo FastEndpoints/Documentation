@@ -146,6 +146,8 @@ As with typical gRPC, it's possible to send a stream of items/DTOs to the handle
 
 With **Server Streaming**, the client sends a single command to the handler server and gets back a continuous stream of results.
 
+A server stream call starts when you begin enumerating the results, and each enumeration starts a new call. Stopping the enumeration early (e.g. with **break** or an exception) or cancelling the token cancels the call on the server. A client stream call is cancelled on the server if your item stream throws, and the token you pass to **RemoteExecuteAsync()** is also passed to the item stream. In both cases, cancellation surfaces as an **RpcException** with a **Cancelled** status code.
+
 Samples of both and the full source code of the above example can be found on [GitHub](https://github.com/FastEndpoints/Remote-Procedure-Call-Demo).
 
 ### Duplex (Bi-Directional) Streaming
