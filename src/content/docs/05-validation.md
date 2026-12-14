@@ -68,6 +68,16 @@ If a request is received that doesn't meet the above model validation criteria, 
 
 The format of the error response is customizable as described in the [configuration settings](configuration-settings#customizing-error-responses) page.
 
+### Validating Partial Updates
+
+Suppose users can clear their nickname but can't have a blank display name. Add the following rule to the validator for [UpdateUserRequest](model-binding#partial-updates-patch).
+
+```cs
+RuleForPatch(x => x.DisplayName).NotEmpty();
+```
+
+Sending `{ "nickname": null }` skips the rule. Sending `{ "displayName": "" }` or `{ "displayName": null }` fails validation. Both errors point to **DisplayName**.
+
 ## Disable Automatic Failure Response
 
 In cases where you need more control of the validations, you can turn off the default behavior by calling the **DontThrowIfValidationFails()** method in the endpoint configuration like so:

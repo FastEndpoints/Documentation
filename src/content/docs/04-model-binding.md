@@ -119,6 +119,76 @@ public Address UserAddress { get; set; }
 
 Alternatively, apply a [property naming policy](configuration-settings#specify-json-serializer-options) to align naming conventions across the project, avoiding the need for individual annotations.
 
+### Partial Updates (PATCH)
+
+Let's say a user wants to change their display name. Should the following request also clear their nickname?
+
+```json |title=PATCH /users/123
+{ "displayName": "Jane Doe" }
+```
+
+If **Nickname** is a `string?`, you'll get `null` here, just as you would if the client had sent `"nickname": null` to clear it.
+
+Use `Patch<T>` for each field you'd like the client to update independently.
+
+```cs |title=UpdateUserRequest.cs
+public class UpdateUserRequest
+{
+    public int Id { get; set; }
+    public Patch<string> DisplayName { get; set; }
+    public Patch<string?> Nickname { get; set; }
+}
+```
+
+Now let's load the user by the **Id** in the route and apply only the changes the client sent.
+
+```cs |title=UpdateUserEndpoint.cs
+public class UpdateUserEndpoint : Endpoint<UpdateUserRequest>
+{
+    public override void Configure()
+    {
+        Patch("/users/{Id:int}");
+    }
+
+    public override async Task HandleAsync(UpdateUserRequest req, CancellationToken ct)
+    {
+        // load the user by req.Id
+
+        if (user is null)
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
+
+        req.DisplayName.IfSet(name => user.DisplayName = name);
+        req.Nickname.IfSet(nick => user.Nickname = nick);
+
+        // save the updated user
+
+        await Send.NoContentAsync(ct);
+    }
+}
+```
+
+**IfSet()** runs the action only when the field is present in the JSON. The request above leaves the nickname alone. To clear it, send the following instead.
+
+```json |title=PATCH /users/123
+{ "nickname": null }
+```
+
+This time `req.Nickname.IsSet` is `true` and `req.Nickname.Value` is `null`. The display name stays as it is.
+
+Use `Patch<T>` on top-level request properties to bind them from the JSON body only. Values like `false`, `0` and `""` all count as supplied. Leave the properties uninitialized so omitted fields stay unset.
+
+In an integration test, you can assign values directly. **PATCHAsync()** leaves out unset fields and sends the explicit `null` below.
+
+```cs
+await client.PATCHAsync<UpdateUserEndpoint, UpdateUserRequest>(
+    new() { Id = 123, Nickname = null });
+```
+
+See how to [validate only the supplied fields](validation#validating-partial-updates) or [apply the changes in a mapper](domain-entity-mapping#mapping-partial-updates).
+
 ### Serializer Options
 
 #### Custom Converters

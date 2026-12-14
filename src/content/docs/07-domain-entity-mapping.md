@@ -130,6 +130,32 @@ await SendMapped(entity, ...);
 await SendMappedAsync(entity, ...);
 ```
 
+### Mapping Partial Updates
+
+In **PersonMapper**, **ToEntity()** creates a new person. What if you've already loaded an entity and just want to update it? Both **Mapper** and **RequestMapper** have an **UpdateEntity()** method you can override for this purpose.
+
+Let's move the mapping logic from the [partial updates example](model-binding#partial-updates-patch) into a mapper.
+
+```cs
+public class UpdateUserMapper : RequestMapper<UpdateUserRequest, User>
+{
+    public override User UpdateEntity(UpdateUserRequest r, User user)
+    {
+        user.DisplayName = r.DisplayName.OrElse(user.DisplayName);
+        user.Nickname = r.Nickname.OrElse(user.Nickname);
+        return user;
+    }
+}
+```
+
+**OrElse()** keeps the current value only when the client leaves the field out. Unlike `??`, it lets the client clear the nickname by sending `null`.
+
+Have **UpdateUserEndpoint** inherit from `EndpointWithMapper<UpdateUserRequest, UpdateUserMapper>` and replace the two **IfSet()** calls in the handler with a single call to the mapper.
+
+```cs
+Map.UpdateEntity(req, user);
+```
+
 ## Mapping Logic In The Endpoint
 
 If you prefer to place your mapping logic in the endpoint definition itself, you can simply use the **EndpointWithMapping<TRequest,TResponse,TEntity>** generic overload to implement your endpoint and override the **MapToEntity()** and **MapFromEntity()** methods like so:
