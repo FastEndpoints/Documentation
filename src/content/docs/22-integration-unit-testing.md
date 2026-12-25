@@ -443,6 +443,91 @@ When WAF caching is enabled, receivers are singleton test services for the lifet
 
 ---
 
+### Response Contract Validation
+
+Suppose your test checks that **POST /orders** returns **201 Created** and the expected order ID. It could still pass if the endpoint sends `"quantity": "2"` when your [OpenAPI document](openapi-documents) requires an integer.
+
+To catch these mismatches, install **FastEndpoints.Testing.OpenApi** in your test project.
+
+```sh |copy|title=terminal
+dotnet add package FastEndpoints.Testing.OpenApi
+```
+
+#### Enabling Response Contract Validation
+
+Make sure your app serves the OpenAPI document in the **Testing** environment. Then enable validation in your app fixture.
+
+```cs
+public class MyApp : AppFixture<Program>
+{
+    protected override async ValueTask SetupAsync()
+    {
+        await this.EnableResponseContractValidationAsync();
+    }
+}
+```
+
+The fixture loads **/openapi/v1.json** once during setup. To use a different document, pass its path to **EnableResponseContractValidationAsync()**.
+
+:::admonition type="note"
+**EnableResponseContractValidationAsync()** replaces the fixture's default HttpClient. Call it once, before using **Client** to log in or setting default headers. If you've already customized **Client**, see [Validating Individual Clients](#validating-individual-clients).
+:::
+
+Existing tests using **App.Client** need no changes. The client checks the status code, content type and response body against the document before deserializing the response into your DTO.
+
+#### Understanding Validation Failures
+
+In the order example, **App.Client.POSTAsync()** throws a **ResponseContractException** with a message like this.
+
+```text
+Response contract violation
+POST /orders   201   application/json   document v1
+/items/0/quantity   type   expected integer, received string
+```
+
+The last line identifies the first item's **quantity**, which should be `"quantity": 2`. You can inspect the exception's **Failure** and **Violations** properties for details.
+
+A `*` in the path represents a property name the schema doesn't declare. For example, `/prices/*` identifies a dictionary value without revealing its key.
+
+Keep your status code assertions. An undocumented **400 Bad Request** fails validation even if your test expects it. If you've [documented](openapi-documents#describe-endpoints) both **400** and **201**, either can pass validation. Your test still needs to check which one the request should produce.
+
+#### Validating Individual Clients
+
+Clients created with **CreateClient()** don't inherit validation from **App.Client**. To validate only a [custom client](#httpclient-configuration) such as **Orders**, load the contract in your fixture and pass its options to **CreateClient()**.
+
+```cs
+protected override async ValueTask SetupAsync()
+{
+    var contract = await this.LoadResponseContractAsync();
+    Orders = CreateClient(contract.CreateClientOptions());
+}
+```
+
+To validate **App.Client** as well, use **EnableResponseContractValidationAsync()** in place of **LoadResponseContractAsync()**. Reuse the returned contract, calling **CreateClientOptions()** for each client. Dispose of **Orders** in **TearDownAsync()**.
+
+If the client follows redirects, only the final response is validated. To test the redirect itself, disable automatic redirects.
+
+```cs
+Orders = CreateClient(contract.CreateClientOptions(o => o.AllowAutoRedirect = false));
+```
+
+If your app serves **/shop/orders** but the document lists **/orders**, specify the missing prefix as **pathBase**.
+
+```cs
+var contract = await this.LoadResponseContractAsync("/shop/openapi/v1.json", pathBase: "/shop");
+```
+
+Load a separate contract for each API version or host you test.
+
+#### Limitations
+
+- Validation supports async requests to an in-process **WebApplicationFactory** app with an OpenAPI **3.1** or **3.2** JSON document.
+- The fixture fetches the document without cookies or redirects. If it requires authentication, use a test-only mapping in the **Testing** environment.
+- Validation supports JSON responses and responses without a body. If the client can't validate a response, the test fails. Use a client without validation for downloads, streams and undocumented endpoints.
+- Validation buffers the entire JSON body, even with **ResponseHeadersRead**. Document and body reads have a 30-second deadline. The default limits are 8 MiB per document and 1 MiB per response. Adjust them with **maxDocumentBytes** and **maxResponseBytes**.
+
+---
+
 ### Integration Test Samples
 
 Please refer the following resources to get a deeper understanding of recommended patterns for common tasks such as, working with a real database, fake data generation, test organization with feature folders, swapping out test/fake services, etc.

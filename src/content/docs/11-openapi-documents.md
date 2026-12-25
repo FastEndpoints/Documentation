@@ -623,6 +623,12 @@ If you'd like to customize the underlying Microsoft OpenAPI pipeline directly, y
 
 ---
 
+## Response Contract Validation
+
+You can use the generated OpenAPI document to automatically check the status code, content type and JSON body returned by your endpoints during integration tests. See [Response Contract Validation](integration-unit-testing#response-contract-validation) for details.
+
+---
+
 ## API Client Generation
 
 Client generation is facilitated by the [Kiota](https://learn.microsoft.com/en-us/openapi/kiota/design) library by Microsoft. You can use our wrapper library to integrate client generation straight into your FastEndpoints app instead of using their CLI tools. Clients can be easily generated for [supported languages](https://learn.microsoft.com/en-us/openapi/kiota/using#language-information) in the following ways:
